@@ -97,6 +97,10 @@ Rules:
 | `POST /api/auth/login` | Sign in; body `{email (or username), password}` | Dev 3 |
 | `POST /api/auth/logout` | Sign out (204) | Dev 3 |
 | `GET /api/auth/me` | The signed-in user, or 401 | Dev 3 |
+| `GET /api/movies/discover?genre=&year=&min_rating=&sort=&page=` | Browse. `genre` is an id or a name, `min_rating` is 0 to 5 stars, `sort` is `popularity`, `top_rated`, `most_rated` or `newest`. Same response shape as search | Dev 3 |
+| `GET /api/movies/popular?page=` | TMDB's popular movies, same response shape as search | Dev 3 |
+| `GET /api/genres` | `{"genres": [{"id", "name"}]}` for the filters | Dev 3 |
+| `GET /api/movies/<tmdb_id>/watch?region=PH` | Where to watch, grouped as `stream`, `rent`, `buy` and `other`, with the JustWatch credit. All four are empty lists when nothing is found | Dev 3 |
 
 The user object is `{id, username, email, role, emailVerified, onboardingCompleted}`.
 Errors are `{"error": {"code", "message", "fields"}}`.
