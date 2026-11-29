@@ -1,4 +1,5 @@
 from .auth import bp as auth_bp
+from .genres import bp as genres_bp
 from .health import bp as health_bp
 from .moderation import bp as moderation_bp
 from .movies import bp as movies_bp
@@ -13,6 +14,7 @@ def register_blueprints(app):
         health_bp,
         auth_bp,
         movies_bp,
+        genres_bp,
         ratings_bp,
         reviews_bp,
         watchlist_bp,
