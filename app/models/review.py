@@ -20,3 +20,13 @@ class Review(db.Model):
     __table_args__ = (db.CheckConstraint("length(trim(body)) > 0", name="body_not_blank"),)
 
     rating = db.relationship("Rating", back_populates="review")
+    votes = db.relationship("ReviewVote", backref="review", cascade="all, delete-orphan")
+
+
+class ReviewVote(db.Model):
+    __tablename__ = "review_votes"
+
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    review_id = db.Column(db.Integer, db.ForeignKey("reviews.id", ondelete="CASCADE"), primary_key=True)
+    is_helpful = db.Column(db.Boolean, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
