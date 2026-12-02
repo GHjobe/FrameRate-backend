@@ -16,6 +16,7 @@ class User(db.Model):
     role = db.Column(db.String(16), nullable=False, default="user", server_default="user")
     email_verified = db.Column(db.Boolean, nullable=False, default=False, server_default=false())
     onboarding_completed = db.Column(db.Boolean, nullable=False, default=False, server_default=false())
+    is_sample = db.Column(db.Boolean, nullable=False, default=False, server_default=false())
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
     __table_args__ = (db.CheckConstraint(in_list("role", ROLES), name="role_valid"),)
@@ -37,6 +38,7 @@ class User(db.Model):
             "role": self.role,
             "emailVerified": self.email_verified,
             "onboardingCompleted": self.onboarding_completed,
+            
         }
 
 

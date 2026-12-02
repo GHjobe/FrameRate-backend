@@ -7,7 +7,7 @@ from .preferences import bp as preferences_bp
 from .ratings import bp as ratings_bp
 from .reviews import bp as reviews_bp
 from .watchlist import bp as watchlist_bp
-
+from .recommendations import bp as recommendations_bp
 
 def register_blueprints(app):
     for blueprint in (
@@ -20,5 +20,6 @@ def register_blueprints(app):
         watchlist_bp,
         preferences_bp,
         moderation_bp,
+        recommendations_bp,
     ):
         app.register_blueprint(blueprint)
