@@ -24,11 +24,15 @@ def _load_user() -> Any:
 
 
 def _require_user() -> Any:
-    """Loads the logged-in user into g.current_user or raises a 401."""
+    """Loads the logged-in user into g.current_user or raises a 401/403."""
     user = _load_user()
     if user is None:
         session.pop("user_id", None)
         raise ApiError("You must be logged in.", status=401, code="UNAUTHORIZED")
+    if bool(getattr(user, "is_suspended", False)):
+        raise ApiError(
+            "Your account is suspended.", status=403, code="ACCOUNT_SUSPENDED"
+        )
     g.current_user = user
     return user
 

@@ -1,8 +1,8 @@
 import re
 from typing import Any, cast
 
-from .errors import ValidationError
-from .security import check_password_policy
+from errors import ValidationError
+from security import check_password_policy
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 RATING_STEP = 1  # change to 0.5 if the team picks half stars
@@ -125,7 +125,53 @@ def validate_preferences(data: Any, options: dict[str, set[str]]) -> dict[str, A
     return {
         "genres": genres,
         "services": services,
-        "region": region,
+        "region": region,   
         "language": language,
         "blurSpoilers": blur,
     }
+
+REPORT_REASONS = {"spam", "abuse", "spoiler_not_tagged", "other"}
+MOD_ACTIONS = {"dismiss", "hide", "suspend"}
+MAX_REPORT_DETAILS = 500
+MAX_NOTE_LENGTH = 1000
+
+
+def validate_report(data: Any) -> dict[str, Any]:
+    body = _body(data)
+    errors: dict[str, str] = {}
+
+    reason = body.get("reason")
+    if not isinstance(reason, str) or reason not in REPORT_REASONS:
+        errors["reason"] = "Choose a valid reason."
+
+    raw_details = body.get("details")
+    details: str | None = None
+    if raw_details is not None:
+        if not isinstance(raw_details, str) or len(raw_details) > MAX_REPORT_DETAILS:
+            errors["details"] = f"Details must be text under {MAX_REPORT_DETAILS} characters."
+        else:
+            details = raw_details.strip() or None
+
+    if errors:
+        raise ValidationError(errors)
+    return {"reason": cast(str, reason), "details": details}
+
+
+def validate_mod_action(data: Any) -> dict[str, str]:
+    body = _body(data)
+    errors: dict[str, str] = {}
+
+    action = body.get("action")
+    if not isinstance(action, str) or action not in MOD_ACTIONS:
+        errors["action"] = "Action must be dismiss, hide, or suspend."
+
+    raw_note = body.get("note")
+    note = raw_note.strip() if isinstance(raw_note, str) else ""
+    if not note:
+        errors["note"] = "A note is required."
+    elif len(note) > MAX_NOTE_LENGTH:
+        errors["note"] = f"Note must be under {MAX_NOTE_LENGTH} characters."
+
+    if errors:
+        raise ValidationError(errors)
+    return {"action": cast(str, action), "note": note}
