@@ -5,9 +5,11 @@ from .moderation import bp as moderation_bp
 from .movies import bp as movies_bp
 from .preferences import bp as preferences_bp
 from .ratings import bp as ratings_bp
-from .reviews import bp as reviews_bp
-from .watchlist import bp as watchlist_bp
 from .recommendations import bp as recommendations_bp
+from .reviews import bp as reviews_bp
+from .users import bp as users_bp
+from .watchlist import bp as watchlist_bp
+
 
 def register_blueprints(app):
     for blueprint in (
@@ -21,5 +23,6 @@ def register_blueprints(app):
         preferences_bp,
         moderation_bp,
         recommendations_bp,
+        users_bp,
     ):
         app.register_blueprint(blueprint)

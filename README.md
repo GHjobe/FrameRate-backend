@@ -101,6 +101,11 @@ Rules:
 | `GET /api/movies/popular?page=` | TMDB's popular movies, same response shape as search | Dev 3 |
 | `GET /api/genres` | `{"genres": [{"id", "name"}]}` for the filters | Dev 3 |
 | `GET /api/movies/<tmdb_id>/watch?region=PH` | Where to watch, grouped as `stream`, `rent`, `buy` and `other`, with the JustWatch credit. All four are empty lists when nothing is found | Dev 3 |
+| `GET /api/users/me/profile` | Your profile: `{username, joined, counts, favorites, ratings, reviews}`. Login required | Dev 3 |
+| `GET /api/users/<id>/profile` | Another user's public profile, same shape, with no watchlist count and no email | Dev 3 |
+| `PUT /api/users/me` | Change your password: body `{currentPassword, newPassword}`; returns the user object | Dev 3 |
+| `POST /api/favorites/<tmdb_id>` | Add a favorite (201, or 200 if it already was one); returns the movie | Dev 3 |
+| `DELETE /api/favorites/<tmdb_id>` | Remove a favorite (204, or 404) | Dev 3 |
 
 The user object is `{id, username, email, role, emailVerified, onboardingCompleted}`.
 Errors are `{"error": {"code", "message", "fields"}}`.
