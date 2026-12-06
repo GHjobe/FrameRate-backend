@@ -46,7 +46,8 @@ Planned: `DEVICE_BLOCKED` (409) on register (SEC-06).
 - `genres` is a list of names, for example `["Sci-Fi", "Action"]`.
 - `score` is FrameRate's Bayesian score from 0 to 5, `null` until someone rates the movie.
   `ratings` is the number of ratings.
-- Not provided yet: `certification`, `hd`, the 1 to 5 star `distribution`, similar movies.
+- `GET /api/movies/<tmdb_id>` also adds `distribution`: how many active ratings each star got, `{"1": n, ..., "5": n}`.
+- Not provided yet: `certification`, `hd`.
 
 **Movie page**: `{results: [Movie], page, totalPages, totalResults, cached}`. `cached` is `true` when TMDB
 was unreachable and the list comes from movies already saved.
@@ -58,9 +59,9 @@ helpful_count, not_helpful_count, wilson_score, user_vote, created_at, updated_a
 - `user_vote` is `true`, `false` or `null` (the logged-in user's vote).
 - A rating without text appears as an item with `id: null`, `body: null`.
 
-**Watchlist item**: `{tmdb_id, title, poster_path, status, added_at, updated_at}`.
-`status` is `plan`, `watched`, `on_hold` or `dropped`. `poster_path` is TMDB's path (for example
-`/abc.jpg`), not a full URL: prefix it with `https://image.tmdb.org/t/p/w500`.
+**Watchlist item**: `{tmdb_id, title, poster_path, movie, status, added_at, updated_at}`.
+`movie` is a full Movie object (use its `poster` for the image). `status` is `plan`, `watched`, `on_hold`
+or `dropped`. `poster_path` is TMDB's raw path, not a full URL.
 
 ## Health
 
@@ -110,12 +111,16 @@ Query `page`. 200 Movie page. 400 `VALIDATION`. 503 `TMDB_*`.
 
 ### GET /api/movies/top-rated
 
-FrameRate's own ranking, best first, up to 20.
-200 `[{id, title, score, votes}]`. Only movies that have ratings. This list has no poster, year or genres yet.
+FrameRate's own ranking, best Bayesian score first, up to 20. Only movies that have ratings.
+200 `[Movie]`.
 
 ### GET /api/movies/<tmdb_id>
 
-200 Movie. 404 `MOVIE_NOT_FOUND`. 503 `TMDB_*` (an older saved copy is returned if there is one).
+200 Movie plus `distribution`. 404 `MOVIE_NOT_FOUND`. 503 `TMDB_*` (an older saved copy is returned if there is one).
+
+### GET /api/movies/<tmdb_id>/similar
+
+TMDB's similar movies. Query `page`. 200 Movie page. 400 `VALIDATION`. 404 `MOVIE_NOT_FOUND`. 503 `TMDB_*`.
 
 ### GET /api/movies/<tmdb_id>/watch
 
@@ -135,8 +140,7 @@ Where to watch. Query `region`, a 2-letter country code (default `PH`).
 ### PUT /api/movies/<tmdb_id>/rating
 
 Login required. Body `{score}`, a whole number from 1 to 5. Creates or changes the user's rating and updates the movie's score.
-- 201 Rating (new). 200 Rating (changed). 400 `VALIDATION_ERROR`. 401.
-- Known issue: an unknown movie id gives a 500 instead of 404 `MOVIE_NOT_FOUND`.
+- 201 Rating (new). 200 Rating (changed). 400 `VALIDATION`. 401. 404 `MOVIE_NOT_FOUND`. 503 `TMDB_*`.
 
 ### DELETE /api/movies/<tmdb_id>/rating
 
@@ -179,13 +183,12 @@ Login required. 200 Review item. 401. 404 `NOT_FOUND`.
 
 Login required. Query `status` (optional filter).
 200 `{items: [Watchlist item], counts: {plan, watched, on_hold, dropped}}`. `counts` always covers the whole list.
-400 `VALIDATION_ERROR`. 401.
+400 `VALIDATION`. 401.
 
 ### PUT /api/watchlist/<tmdb_id>
 
 Login required. Body `{status?}` (default `plan`). Adds the movie or changes its status.
-- 201 Watchlist item (new). 200 Watchlist item (changed). 400 `VALIDATION_ERROR`. 401.
-- Known issue: an unknown movie id gives a 500 instead of 404 `MOVIE_NOT_FOUND`.
+- 201 Watchlist item (new). 200 Watchlist item (changed). 400 `VALIDATION`. 401. 404 `MOVIE_NOT_FOUND`. 503 `TMDB_*`.
 
 ### DELETE /api/watchlist/<tmdb_id>
 

@@ -77,6 +77,9 @@ def discover_movies(genre=None, year=None, min_rating=None, sort="popularity", p
 def popular_movies(page=1):
     return _movies_page(tmdb._get("/movie/popular", {"page": page}), page)
 
+def similar_movies(tmdb_id, page=1):
+    return _movies_page(tmdb._get(f"/movie/{tmdb_id}/similar", {"page": page}), page)
+
 
 # ---- streaming availability -------------------------------------------------------
 

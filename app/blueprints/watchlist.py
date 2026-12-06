@@ -1,9 +1,10 @@
 """Watchlist. Owner: Dev 5 (DATA-04)."""
 from flask import Blueprint, jsonify, request, session
+
 from app.api_errors import api_error
 from app.extensions import db
 from app.models.watchlist import WATCHLIST_STATUSES, WatchlistItem
-from app.services.tmdb import get_or_fetch_movie
+from app.services.tmdb import TMDBError, get_or_fetch_movie, movie_to_public
 
 bp = Blueprint("watchlist", __name__, url_prefix="/api/watchlist")
 
@@ -13,6 +14,7 @@ def watchlist_to_dict(item):
         "tmdb_id": item.tmdb_id,
         "title": item.movie.title if item.movie else None,
         "poster_path": item.movie.poster_path if item.movie else None,
+        "movie": movie_to_public(item.movie),
         "status": item.status,
         "added_at": item.added_at.isoformat(),
         "updated_at": item.updated_at.isoformat(),
@@ -28,7 +30,7 @@ def get_watchlist():
     status = request.args.get("status")
     if status and status not in WATCHLIST_STATUSES:
         return api_error(
-            "VALIDATION_ERROR",
+            "VALIDATION",
             "Invalid watchlist status.",
             400,
             fields={"status": f"Must be one of: {', '.join(WATCHLIST_STATUSES)}"},
@@ -63,12 +65,13 @@ def upsert_watchlist_item(tmdb_id):
     if not user_id:
         return api_error("UNAUTHORIZED", "Please log in first.", 401)
 
-    data = request.get_json() or {}
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
     status = data.get("status", "plan")
 
     if status not in WATCHLIST_STATUSES:
         return api_error(
-            "VALIDATION_ERROR",
+            "VALIDATION",
             "Invalid watchlist status.",
             400,
             fields={"status": f"Must be one of: {', '.join(WATCHLIST_STATUSES)}"},
@@ -81,9 +84,10 @@ def upsert_watchlist_item(tmdb_id):
         db.session.commit()
         return jsonify(watchlist_to_dict(item)), 200
 
-    movie = get_or_fetch_movie(tmdb_id)
-    if not movie:
-        return api_error("NOT_FOUND", "Movie not found.", 404)
+    try:
+        movie = get_or_fetch_movie(tmdb_id)
+    except TMDBError as error:
+        return api_error(error.code, error.message, error.status)
 
     new_item = WatchlistItem(
         user_id=user_id,

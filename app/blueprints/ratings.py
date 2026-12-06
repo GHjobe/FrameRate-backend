@@ -7,7 +7,7 @@ from app.models.movie import Movie
 from app.models.movie_stats import MovieStats
 from app.models.rating import Rating
 from app.services.stats_service import update_movie_score
-from app.services.tmdb import get_or_fetch_movie
+from app.services.tmdb import TMDBError, get_or_fetch_movie, movie_to_public
 
 bp = Blueprint("ratings", __name__, url_prefix="/api")
 
@@ -26,18 +26,16 @@ def _serialize_rating(rating):
 
 @bp.route("/movies/top-rated", methods=["GET"])
 def get_top_rated():
+    """FrameRate's own ranking: movies that have ratings, best Bayesian score first."""
     movies = (
-        db.session.query(Movie, MovieStats)
+        db.session.query(Movie)
         .join(MovieStats, Movie.tmdb_id == MovieStats.movie_id)
+        .filter(MovieStats.total_votes > 0)
         .order_by(MovieStats.bayesian_rating.desc())
         .limit(20)
         .all()
     )
-    data = [
-        {"id": m.tmdb_id, "title": m.title, "score": s.bayesian_rating, "votes": s.total_votes}
-        for m, s in movies
-    ]
-    return jsonify(data), 200
+    return jsonify([movie_to_public(m) for m in movies]), 200
 
 
 @bp.route("/movies/<int:tmdb_id>/rating", methods=["PUT"])
@@ -47,13 +45,16 @@ def put_rating(tmdb_id):
         return api_error("UNAUTHORIZED", "Authentication required.", 401)
 
     # Validate whole integer score (1-5)
-    score = (request.get_json(silent=True) or {}).get("score")
+    data = request.get_json(silent=True)
+    score = data.get("score") if isinstance(data, dict) else None
     if not isinstance(score, int) or isinstance(score, bool) or not (1 <= score <= 5):
-        return api_error("VALIDATION_ERROR", "Score must be an integer from 1 to 5.", 400, fields={"score": "Must be 1 to 5."})
+        return api_error("VALIDATION", "Score must be an integer from 1 to 5.", 400, fields={"score": "Must be 1 to 5."})
 
-    # Ensure movie exists in local cache
-    if not get_or_fetch_movie(tmdb_id):
-        return api_error("NOT_FOUND", "Movie not found.", 404)
+    # Make sure the movie is in the local cache (fetches it from TMDB if needed)
+    try:
+        get_or_fetch_movie(tmdb_id)
+    except TMDBError as error:
+        return api_error(error.code, error.message, error.status)
 
     # Update existing rating or create a new one
     rating = Rating.query.filter_by(user_id=user_id, tmdb_id=tmdb_id).first()
