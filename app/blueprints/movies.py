@@ -1,5 +1,5 @@
 """Movie search, details, discovery and streaming availability (TMDB wrapper).
-Owner: Dev 3 (API-03, API-06)."""
+Owner: Dev 3 (API-03, API-06, API-07)."""
 import re
 from datetime import datetime, timezone
 
@@ -12,7 +12,9 @@ from app.services.discovery import (
     genre_id,
     get_watch_providers,
     popular_movies,
+    similar_movies,
 )
+from app.services.stats_service import rating_distribution
 from app.services.tmdb import TMDBError, get_or_fetch_movie, movie_to_public, search_movies
 
 bp = Blueprint("movies", __name__, url_prefix="/api/movies")
@@ -118,7 +120,20 @@ def movie_details(tmdb_id):
         movie = get_or_fetch_movie(tmdb_id)
     except TMDBError as error:
         return _tmdb_error(error)
-    return jsonify(movie_to_public(movie))
+    body = movie_to_public(movie)
+    body["distribution"] = rating_distribution(tmdb_id)
+    return jsonify(body)
+
+
+@bp.get("/<int:tmdb_id>/similar")
+def similar_route(tmdb_id):
+    page = _read_page()
+    if page is None:
+        return _bad_page()
+    try:
+        return jsonify(similar_movies(tmdb_id, page))
+    except TMDBError as error:
+        return _tmdb_error(error)
 
 
 @bp.get("/<int:tmdb_id>/watch")

@@ -31,3 +31,16 @@ def update_movie_score(movie_id):
     movie_stat.bayesian_rating = new_score
 
     db.session.commit()
+
+def rating_distribution(movie_id):
+    """How many active ratings each star got, as {"1": n, ..., "5": n}."""
+    rows = (
+        db.session.query(Rating.score, func.count(Rating.id))
+        .filter(Rating.tmdb_id == movie_id, Rating.status == "active")
+        .group_by(Rating.score)
+        .all()
+    )
+    counts = {str(star): 0 for star in range(1, 6)}
+    for score, count in rows:
+        counts[str(score)] = count
+    return counts
