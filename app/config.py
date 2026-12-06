@@ -32,6 +32,7 @@ class Config:
     TMDB_TIMEOUT = _int("TMDB_TIMEOUT")  # seconds to wait for TMDB
     MOVIE_CACHE_DAYS = _int("MOVIE_CACHE_DAYS")  # how long cached movie details count as fresh
     WATCH_CACHE_HOURS = _int("WATCH_CACHE_HOURS")  # how long streaming availability stays cached
+    LIST_CACHE_MINUTES = _int("LIST_CACHE_MINUTES")  # how long popular, discover and search lists stay cached
 
     # Login sessions (API-04)
     SESSION_LIFETIME_DAYS = _int("SESSION_LIFETIME_DAYS")  # how long a login lasts
@@ -55,6 +56,7 @@ class TestingConfig(Config):
     TMDB_TIMEOUT = 8
     MOVIE_CACHE_DAYS = 7
     WATCH_CACHE_HOURS = 24
+    LIST_CACHE_MINUTES = 10
     SESSION_LIFETIME_DAYS = 7
     SESSION_COOKIE_SECURE = False
 
@@ -69,6 +71,7 @@ REQUIRED_SETTINGS = {
     "TMDB_TIMEOUT": "TMDB_TIMEOUT",
     "MOVIE_CACHE_DAYS": "MOVIE_CACHE_DAYS",
     "WATCH_CACHE_HOURS": "WATCH_CACHE_HOURS",
+    "LIST_CACHE_MINUTES": "LIST_CACHE_MINUTES",
     "SESSION_LIFETIME_DAYS": "SESSION_LIFETIME_DAYS",
 }
 

@@ -47,3 +47,12 @@ def make_movie(app):
         return movie
 
     return _make
+
+    
+@pytest.fixture(autouse=True)
+def clean_list_cache():
+    from app.services import tmdb
+
+    tmdb.clear_list_cache()
+    yield
+    tmdb.clear_list_cache()

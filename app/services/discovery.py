@@ -71,14 +71,14 @@ def discover_movies(genre=None, year=None, min_rating=None, sort="popularity", p
         params["primary_release_year"] = year
     if min_rating is not None:
         params["vote_average.gte"] = round(min_rating * 2, 1)
-    return _movies_page(tmdb._get("/discover/movie", params), page)
+    return _movies_page(tmdb.get_list("/discover/movie", params), page)
 
 
 def popular_movies(page=1):
-    return _movies_page(tmdb._get("/movie/popular", {"page": page}), page)
+    return _movies_page(tmdb.get_list("/movie/popular", {"page": page}), page)
 
 def similar_movies(tmdb_id, page=1):
-    return _movies_page(tmdb._get(f"/movie/{tmdb_id}/similar", {"page": page}), page)
+    return _movies_page(tmdb.get_list(f"/movie/{tmdb_id}/similar", {"page": page}), page)
 
 
 # ---- streaming availability -------------------------------------------------------
