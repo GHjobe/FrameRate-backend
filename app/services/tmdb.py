@@ -1,3 +1,4 @@
+import time
 from datetime import timedelta, timezone
 
 import requests
@@ -26,6 +27,10 @@ GENRES = {
 }
 
 
+# One connection kept open to TMDB: reusing it skips the secure handshake every call used to pay for.
+_session = requests.Session()
+
+
 def _get(path, params=None):
     """The only function that talks to TMDB. It reads the token from the config, never sends it
     anywhere else, and turns every failure into a TMDBError."""
@@ -33,7 +38,7 @@ def _get(path, params=None):
     if not token:
         raise TMDBError("TMDB_NOT_CONFIGURED", "The movie service is not set up yet.", 503)
     try:
-        response = requests.get(
+            response = _session.get(
             current_app.config["TMDB_BASE_URL"] + path,
             params=params,
             headers={"Authorization": f"Bearer {token}", "accept": "application/json"},
@@ -50,6 +55,29 @@ def _get(path, params=None):
         return response.json()
     except ValueError:
         raise TMDBError("TMDB_UNAVAILABLE", "The movie service sent an unreadable answer.", 503) from None
+
+
+_list_cache = {}  # (path, params) -> (time saved, TMDB's answer). In memory, cleared on restart.
+
+
+def clear_list_cache():
+    _list_cache.clear()
+
+
+def get_list(path, params=None):
+    """Like _get, but remembers the answer for LIST_CACHE_MINUTES. For lists many requests ask for
+    (popular, discover, similar, search). Only TMDB's raw answer is kept, so FrameRate's own scores
+    are still read fresh every time."""
+    key = (path, tuple(sorted((params or {}).items())))
+    ttl = current_app.config["LIST_CACHE_MINUTES"] * 60
+    cached = _list_cache.get(key)
+    if cached and time.monotonic() - cached[0] < ttl:
+        return cached[1]
+    data = _get(path, params)
+    if len(_list_cache) >= 200:  # keep memory small: start over when the cache gets large
+        _list_cache.clear()
+    _list_cache[key] = (time.monotonic(), data)
+    return data
 
 
 def _year(release_date):
@@ -132,7 +160,7 @@ def _escape_like(text):
 
 def search_movies(query, page=1):
     try:
-        data = _get("/search/movie", {"query": query, "page": page, "include_adult": "false"})
+        data = get_list("/search/movie", {"query": query, "page": page, "include_adult": "false"})
     except TMDBError:
         # TMDB is unreachable: fall back to movies we have already cached.
         rows = (
