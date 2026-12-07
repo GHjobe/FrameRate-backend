@@ -230,6 +230,26 @@ Login required. 201 Movie (new favorite). 200 Movie (already one). 401. 404 `MOV
 
 Login required. 204, no body. 401. 404 `NOT_FOUND`.
 
+## Watch Together and Compatibility
+
+### GET /api/compatibility/<user_id>
+
+Login required. Compares the logged-in user's ratings with `<user_id>` on shared movies (at least 5 shared movies, using Pearson correlation with shrinkage).
+- 200 `{user_id, username, enough_shared, message, shared_count, percentage}`. `percentage` is `null` and `enough_shared` is `false` when fewer than 5 movies are shared.
+- 401 `UNAUTHORIZED`. 404 `NOT_FOUND`.
+
+### POST /api/watch-together
+
+Login required. Body `{user_ids, strategy?}`. `user_ids` must have 2 to 8 unique user IDs; `strategy` is `least_misery` (default) or `average`.
+- 200 `{strategy, items: [{tmdb_id, title, year, genres, poster_path, group_score, member_scores}]}`.
+- 400 `VALIDATION_ERROR`. 401 `UNAUTHORIZED`.
+
+### POST /api/watch-together/queue
+
+Login required. Body `{user_ids, tmdb_id}`. `user_ids` must have 2 to 8 user IDs. Adds the movie (`status: "plan"`) to each member's watchlist if not already there.
+- 200 `{tmdb_id, added_user_ids}`.
+- 400 `VALIDATION_ERROR`. 401 `UNAUTHORIZED`. 404 `NOT_FOUND`.
+
 ## Not built yet
 
 | Ticket | Planned endpoints |
@@ -238,4 +258,3 @@ Login required. 204, no body. 401. 404 `NOT_FOUND`.
 | SEC-05 | `POST /api/reviews/<id>/report`, `/api/mod/reports`, `/api/mod/audit-log` |
 | SEC-06 | `POST /api/auth/verify`, `POST /api/auth/resend`, `DEVICE_BLOCKED` on register |
 | SEC-07 | `/api/mod/suspicion` |
-| DATA-07 | `GET /api/compatibility/<user_id>`, `POST /api/watch-together` |
