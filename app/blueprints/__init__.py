@@ -9,7 +9,7 @@ from .recommendations import bp as recommendations_bp
 from .reviews import bp as reviews_bp
 from .users import bp as users_bp
 from .watchlist import bp as watchlist_bp
-
+from .watch_together import bp as watch_together_bp
 
 def register_blueprints(app):
     for blueprint in (
@@ -24,5 +24,6 @@ def register_blueprints(app):
         moderation_bp,
         recommendations_bp,
         users_bp,
+        watch_together_bp
     ):
         app.register_blueprint(blueprint)
