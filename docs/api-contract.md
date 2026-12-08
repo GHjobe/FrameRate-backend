@@ -26,15 +26,20 @@ Every error is `{"error": {"code": "...", "message": "...", "fields": {...}}}`.
 | 401 | `UNAUTHORIZED` | Not logged in |
 | 401 | `INVALID_CREDENTIALS` | Wrong password or unknown user (login) |
 | 403 | `FORBIDDEN` | Not allowed, for example editing someone else's review |
+| 403 | `EMAIL_NOT_VERIFIED` | Tried to rate or review before verifying the email address |
+| 403 | `ACCOUNT_SUSPENDED` | A moderator suspended this account |
 | 404 | `NOT_FOUND` | Unknown route, review, rating, watchlist item or user |
 | 404 | `MOVIE_NOT_FOUND` | TMDB has no such movie |
 | 405 | `METHOD_NOT_ALLOWED` | Wrong HTTP method |
 | 409 | `CONFLICT` | Already exists (username, email, review) |
+| 409 | `DEVICE_BLOCKED` | This browser already has an account (register) |
+| 429 | `SIGNUP_LIMITED` | Too many sign-ups from one network recently; try again later (register) |
+| 429 | `RATE_LIMITED` | Asked too soon; the `Retry-After` header says how many seconds to wait |
+| 400 | `INVALID_TOKEN` | The verification link is unknown or was already replaced |
+| 400 | `TOKEN_EXPIRED` | The verification link is older than 24 hours |
 | 500 | `INTERNAL_ERROR` | Unexpected server error |
 | 503 | `TMDB_NOT_CONFIGURED` | The server has no TMDB token |
 | 503 | `TMDB_UNAVAILABLE` | TMDB cannot be reached right now |
-
-Planned: `DEVICE_BLOCKED` (409) on register (SEC-06).
 
 ### Objects
 
@@ -78,11 +83,20 @@ Body `{username, email, password}`. Creates the account and signs the user in (s
   Password: at least 8 characters with a letter and a number, at most 128.
 - 201 User. 400 `VALIDATION` with `fields`. 409 `CONFLICT` with `fields` (`username` and/or `email`,
   compared ignoring capital letters).
+- **One account per device (SEC-06).** The response sets a cookie `fr_device` (HttpOnly, SameSite=Lax,
+  two years). A browser that already has an account gets 409 `DEVICE_BLOCKED`, unless a moderator approved
+  it as a shared device. More than 3 sign-ups from one network in 24 hours get 429 `SIGNUP_LIMITED`
+  (a soft "try again later", not a ban). Show both messages as they come from the API.
+- A verification link is sent (for now printed to the server console as
+  `<frontend origin>/verify?token=...`). The frontend page at `/verify` posts the token to
+  `POST /api/auth/verify`.
+- The frontend must send credentials on this call so the `fr_device` cookie travels (`withCredentials: true`).
 
 ### POST /api/auth/login
 
 Body `{identifier, password}`. `email` or `username` work as the field name too.
 - 200 User (and the cookie). 400 `VALIDATION`. 401 `INVALID_CREDENTIALS`.
+- Also records which browser the user logged in on (the `fr_device` cookie). It never blocks a login.
 
 ### POST /api/auth/logout
 
@@ -91,6 +105,20 @@ Body `{identifier, password}`. `email` or `username` work as the field name too.
 ### GET /api/auth/me
 
 200 User. 401 `UNAUTHORIZED`.
+
+### POST /api/auth/verify
+
+No login needed (the link is often opened in another browser). Body `{token}`, the value after `token=` in the link.
+- 200 User, now with `emailVerified: true`. Opening the same link again also returns 200.
+- 400 `VALIDATION` (no token), 400 `INVALID_TOKEN`, 400 `TOKEN_EXPIRED`.
+- Until the email is verified, `PUT /api/movies/<tmdb_id>/rating` and the review routes that create or edit
+  a review answer 403 `EMAIL_NOT_VERIFIED`.
+
+### POST /api/auth/resend
+
+Login required. No body. Sends a new verification link and cancels the earlier ones.
+- 200 `{sent: true, message}`; 200 `{sent: false, message}` when the email is already verified.
+- 401 `UNAUTHORIZED`. 429 `RATE_LIMITED` when asked within 60 seconds of the last email (see `Retry-After`).
 
 ## Movies
 
@@ -250,11 +278,76 @@ Login required. Body `{user_ids, tmdb_id}`. `user_ids` must have 2 to 8 user IDs
 - 200 `{tmdb_id, added_user_ids}`.
 - 400 `VALIDATION_ERROR`. 401 `UNAUTHORIZED`. 404 `NOT_FOUND`.
 
+## Reports and moderation
+
+Moderator endpoints need the `moderator` or `admin` role: 401 `UNAUTHORIZED` when not logged in,
+403 `FORBIDDEN` for a normal user. Every moderator action needs a `note` (1 to 1000 characters) and is written to the audit log.
+
+### POST /api/reviews/<review_id>/report
+
+Login required. Body `{reason, details?}`. `reason` is `spam`, `abuse`, `spoiler_not_tagged` or `other`; `details` is up to 500 characters.
+- 201 `{id, status: "open"}`. 400 `VALIDATION`. 404 `NOT_FOUND` (also for a hidden review).
+- 409 `CONFLICT` when you already reported this review. 400 `VALIDATION` when it is your own review.
+
+### GET /api/mod/reports
+
+Query `status`: `open` (default), `dismissed`, `actioned` or `all`.
+- 200 `{reports: [{id, status, reason, details, createdAt, resolvedAt, reportCount, review: {id, body, isHidden}, author: {id, username, accountAgeDays, isSuspended}}]}`, newest first, at most 100.
+
+### POST /api/mod/reports/<report_id>/action
+
+Body `{action, note}`. `action` is `dismiss`, `hide` (sets the review's `is_hidden`; it disappears from the reviews list) or `suspend` (suspends the review's author; moderators and admins cannot be suspended).
+- 200 `{id, status, action}`. `hide` and `suspend` settle every open report on that review.
+- 400 `VALIDATION`. 404 `NOT_FOUND`. 409 `CONFLICT` when the report is already resolved.
+
+### GET /api/mod/audit-log
+
+Query `action`, `moderator` (user id), `from` and `to` (dates like `2026-12-31`).
+- 200 `{entries: [{id, moderatorId, action, targetType, targetId, reportId, note, createdAt}]}`, newest first, at most 200.
+- Actions written today: `dismiss`, `hide`, `suspend`, `suspicion_confirm`, `suspicion_dismiss`, `device_exception_add`, `device_exception_remove`.
+
+## Fake-rating detection (SEC-07)
+
+A background job (every 15 minutes, when `SCHEDULER_ENABLED=true`) scores each movie's ratings from the last 24 hours from 0 to 100
+using four signals: a rating spike against the movie's 30-day average (z-score above 3), the share of 1 and 5 star ratings,
+the share from accounts under 7 days old, and the share of raters who share a device or network. At 60 or more, the window's
+ratings from new or linked accounts are set to `quarantined` and a case opens. Quarantined ratings do not count in a movie's score,
+rankings or stats. Genuine ratings in the same window are left alone.
+
+### GET /api/mod/suspicion
+
+Query `status`: `open` (default), `confirmed`, `dismissed` or `all`.
+- 200 `{cases: [{id, tmdbId, title, status, score, zScore, signals, ratingCount, ratings, window, createdAt, resolvedAt, resolvedBy, note}]}`, highest score first.
+- `signals` is `{spike, extreme, new, linked}`; each is `{value, points}` and the points add up to `score`.
+- `ratings` lists up to 100 quarantined ratings: `{ratingId, userId, username, score, status, createdAt}`.
+
+### POST /api/mod/suspicion/<tmdb_id>/decision
+
+Body `{decision, note}`. `decision` is `confirm` (the quarantined ratings become `removed`) or `dismiss` (they become `active` again and are not scored again).
+- 200 the updated case. 400 `VALIDATION`. 404 `NOT_FOUND` when the movie has no open case.
+
+## Shared devices (SEC-06)
+
+A device that blocked a registration is listed here, so a moderator can approve it as shared (a family laptop, a library computer).
+After approval the same browser can register more accounts, and the network limit does not apply to it.
+
+### GET /api/mod/devices
+
+Query `all=1` lists every device; by default only devices that blocked someone or have an exception.
+- 200 `{devices: [{id, blockedAttempts, lastBlockedAt, accounts: [{userId, username, shared}], hasException, exceptionNote}]}`.
+
+### POST /api/mod/device-exceptions
+
+Body `{deviceId, note}`.
+- 201 the device. 400 `VALIDATION`. 404 `NOT_FOUND`. 409 `CONFLICT` when it already has an exception.
+
+### DELETE /api/mod/device-exceptions/<device_id>
+
+Body `{note}` (a JSON body on DELETE).
+- 200 the device, now with `hasException: false`. 404 `NOT_FOUND` when it has no exception.
+
 ## Not built yet
 
 | Ticket | Planned endpoints |
 |---|---|
 | SEC-04 | `GET` and `PUT /api/preferences`, `GET /api/onboarding/options` |
-| SEC-05 | `POST /api/reviews/<id>/report`, `/api/mod/reports`, `/api/mod/audit-log` |
-| SEC-06 | `POST /api/auth/verify`, `POST /api/auth/resend`, `DEVICE_BLOCKED` on register |
-| SEC-07 | `/api/mod/suspicion` |

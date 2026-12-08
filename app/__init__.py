@@ -7,6 +7,7 @@ from . import models  # noqa: F401  (registers every table with SQLAlchemy and t
 from .blueprints import register_blueprints
 from .config import Config, check_settings
 from .extensions import db, migrate
+from .services.scheduler import init_scheduler
 from .utils.errors import register_error_handlers
 from .utils.request_logging import init_request_logging
 
@@ -36,5 +37,7 @@ def create_app(config_class=Config):
     register_error_handlers(app)  # SEC-02: every error is answered as JSON
     if not app.config["TESTING"]:
         init_request_logging(app)  # SEC-02: method, path, status, time and user id go to logs/requests.log
+
+    init_scheduler(app)  # SEC-07: only when SCHEDULER_ENABLED=true
 
     return app

@@ -1,7 +1,7 @@
 import pytest
 
 from app.extensions import db
-from app.models import Rating, WatchlistItem
+from app.models import Rating, User, WatchlistItem
 from app.models.movie_stats import MovieStats
 from app.services import tmdb
 
@@ -30,6 +30,8 @@ def signed_in(client):
         json={"username": "demo", "email": "demo@example.com", "password": "Passw0rd123"},
     )
     assert response.status_code == 201
+    User.query.update({"email_verified": True})  # unverified users cannot rate (SEC-06)
+    db.session.commit()
     return client
 
 

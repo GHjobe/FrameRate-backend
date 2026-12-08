@@ -61,6 +61,22 @@ FrameRate-backend/
 Every blueprint already exists as a file, so you add routes without touching `__init__.py`.
 Dev 4 only needs to add two lines in `app/__init__.py`, at the comment marked `SEC-02`.
 
+## Device limit, email verification and fake-rating detection (SEC-06, SEC-07)
+
+- **Register hook:** `blueprints/auth.py` calls `check_registration_allowed()` before creating the user and
+  `create_user(..., on_created=guard.link)` so the device and network are saved in the same commit. Dev 3 owns that
+  route; the two calls are the only SEC-06 code in it (plus `record_login_device` in login, and the verify and resend routes at the bottom).
+- **Frontend must send credentials** on register and login so the `fr_device` cookie is kept. Clearing cookies gives a new
+  device ID; that gap is covered by the sign-up limit per network and by the SEC-07 signals.
+- **Behind a proxy or load balancer**, add Werkzeug's `ProxyFix` so `request.remote_addr` is the visitor and not the proxy,
+  otherwise every sign-up looks like it comes from one network.
+- **Verification links** are printed to the server console as `[email verification] To: ... Link: ...` until real email is added.
+- **Fake-rating job:** set `SCHEDULER_ENABLED=true` in `.env` to run it every 15 minutes inside the Flask process.
+  It stays off by default so `flask db upgrade` and the tests never start it.
+- **Try the detector:** `python simulate_attack.py` builds a throwaway in-memory database, injects attacks and a legitimate
+  release-night spike, and prints the detection rate and false positives. `--threshold 50` shows the trade-off.
+- Tunable numbers are in `app/config.py` (`SIGNUP_IP_LIMIT`, `SUSPICION_THRESHOLD`, ...); signal weights are at the top of `app/services/suspicion.py`.
+
 ## Changing the database
 
 1. Add or edit a model in `app/models/`. A new model file must also be imported in `app/models/__init__.py`.

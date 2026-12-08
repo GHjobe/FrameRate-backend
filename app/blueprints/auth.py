@@ -11,9 +11,22 @@ below are kept here until app/utils/errors.py (SEC-02) is on main, so that valid
 and validate_login from app/utils/validators.py can replace them."""
 import re
 
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, g, jsonify, request, session
 
 from app.api_errors import api_error
+from app.services.device_service import (
+    RegistrationBlocked,
+    attach_device_cookie,
+    check_registration_allowed,
+    record_login_device,
+)
+from app.services.verification_service import (
+    VerificationError,
+    send_verification,
+    seconds_until_resend,
+    verify_token,
+)
+from app.utils.rbac import login_required
 from app.services.auth_service import (
     DuplicateUserError,
     authenticate,
@@ -89,13 +102,26 @@ def register():
     if taken:
         return api_error("CONFLICT", "Some details are already in use.", 409, taken)
 
+    # SEC-06 hook: one account per device, and the sign-up limit per network.
     try:
-        user = create_user(username, email, password)
-    except DuplicateUserError:  # two people registering the same name at the same moment
-        return api_error("CONFLICT", "That username or email is already in use.", 409)
+        guard = check_registration_allowed()
+    except RegistrationBlocked as blocked:
+        return api_error(blocked.code, blocked.message, blocked.status)
 
+    try:
+        user = create_user(username, email, password, on_created=guard.link)
+    except DuplicateUserError:
+        # Two people registering the same name at the same moment, or two tabs of one browser
+        # registering at the same moment (the device is already taken by the other one).
+        if find_taken_fields(username, email):
+            return api_error("CONFLICT", "That username or email is already in use.", 409)
+        return api_error("DEVICE_BLOCKED", "This device already has an account. Log in instead.", 409)
+
+    send_verification(user)  # SEC-06: prints the link to the console for now
     _sign_in(user)
-    return jsonify(user.to_public()), 201
+    response = jsonify(user.to_public())
+    response.status_code = 201
+    return attach_device_cookie(response, guard)
 
 
 @bp.post("/login")
@@ -122,7 +148,8 @@ def login():
         return api_error("INVALID_CREDENTIALS", "Wrong email or password.", 401)
 
     _sign_in(user)
-    return jsonify(user.to_public())
+    guard = record_login_device(user)  # SEC-06: lets SEC-07 see accounts that share a browser
+    return attach_device_cookie(jsonify(user.to_public()), guard)
 
 
 @bp.post("/logout")
@@ -138,3 +165,35 @@ def me():
         session.clear()
         return api_error("UNAUTHENTICATED", "You are not logged in.", 401)
     return jsonify(user.to_public())
+
+
+# ---- email verification (SEC-06) ------------------------------------------------
+
+@bp.post("/verify")
+def verify():
+    """The link in the email goes to the frontend, which posts the token here. No login needed,
+    because people often open the link in another browser than the one they signed up in."""
+    data = _json_body()
+    token = _text(data, "token").strip() if data is not None else ""
+    if not token:
+        return _validation_error({"token": "The verification token is required."})
+    try:
+        user = verify_token(token)
+    except VerificationError as error:
+        return api_error(error.code, error.message, error.status)
+    return jsonify(user.to_public())
+
+
+@bp.post("/resend")
+@login_required
+def resend():
+    user = g.current_user
+    if user.email_verified:
+        return jsonify({"sent": False, "message": "Your email is already verified."})
+    wait = seconds_until_resend(user)
+    if wait:
+        response = api_error("RATE_LIMITED", f"Please wait {wait} seconds before asking for another email.", 429)
+        response[0].headers["Retry-After"] = str(wait)
+        return response
+    send_verification(user)
+    return jsonify({"sent": True, "message": "We sent you a new verification link."})

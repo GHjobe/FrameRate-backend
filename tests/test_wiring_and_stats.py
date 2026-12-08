@@ -1,6 +1,7 @@
 import pytest
 
 from app.extensions import db
+from app.models import User
 from app.models.movie_stats import MovieStats
 from app.services import tmdb
 
@@ -34,6 +35,8 @@ def test_rating_a_movie_updates_its_stats(client, fake_tmdb):
         json={"username": "rater", "email": "rater@example.com", "password": "Passw0rd123"},
     )
     assert response.status_code == 201
+    User.query.update({"email_verified": True})  # unverified users cannot rate (SEC-06)
+    db.session.commit()
 
     assert client.put("/api/movies/27205/rating", json={"score": 5}).status_code == 201
     stats = stats_for(27205)
