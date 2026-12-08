@@ -5,6 +5,7 @@ from app.extensions import db
 from app.models.rating import Rating
 from app.models.review import Review, ReviewVote
 from app.services.wilson import wilson_lower_bound
+from app.utils.gates import contribution_block
 
 bp = Blueprint("reviews", __name__, url_prefix="/api")
 
@@ -100,6 +101,9 @@ def create_review(tmdb_id):
     user_id = session.get("user_id")
     if not user_id:
         return api_error("UNAUTHORIZED", "Please log in first.", 401)
+    blocked = contribution_block(user_id)  # SEC-06: verified, not suspended
+    if blocked:
+        return blocked
 
     rating = Rating.query.filter_by(user_id=user_id, tmdb_id=tmdb_id).first()
     if not rating:
@@ -131,6 +135,9 @@ def update_review(review_id):
     user_id = session.get("user_id")
     if not user_id:
         return api_error("UNAUTHORIZED", "Please log in first.", 401)
+    blocked = contribution_block(user_id)  # SEC-06: verified, not suspended
+    if blocked:
+        return blocked
 
     review = db.session.get(Review, review_id)
     if not review:

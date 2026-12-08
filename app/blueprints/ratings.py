@@ -7,6 +7,7 @@ from app.models.movie import Movie
 from app.models.movie_stats import MovieStats
 from app.models.rating import Rating
 from app.services.stats_service import update_movie_score
+from app.utils.gates import contribution_block
 from app.services.tmdb import TMDBError, get_or_fetch_movie, movie_to_public
 
 bp = Blueprint("ratings", __name__, url_prefix="/api")
@@ -43,6 +44,9 @@ def put_rating(tmdb_id):
     user_id = session.get("user_id")
     if not user_id:
         return api_error("UNAUTHORIZED", "Authentication required.", 401)
+    blocked = contribution_block(user_id)  # SEC-06: verified, not suspended
+    if blocked:
+        return blocked
 
     # Validate whole integer score (1-5)
     data = request.get_json(silent=True)

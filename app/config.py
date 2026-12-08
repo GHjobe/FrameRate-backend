@@ -38,10 +38,28 @@ class Config:
     SESSION_LIFETIME_DAYS = _int("SESSION_LIFETIME_DAYS")  # how long a login lasts
     SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "").lower() == "true"  # true only on https
 
+    # Background jobs (SEC-07). Off unless .env says SCHEDULER_ENABLED=true, so `flask db upgrade`
+    # and the tests never start a scheduler by accident.
+    SCHEDULER_ENABLED = os.getenv("SCHEDULER_ENABLED", "").lower() == "true"
+
     # Not environment settings: fixed security switches, a framework switch and a computed path.
     SESSION_COOKIE_HTTPONLY = True  # JavaScript cannot read the login cookie
     SESSION_COOKIE_SAMESITE = "Lax"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+
+    # SEC-06: one account per device, sign-up limits, email verification.
+    DEVICE_COOKIE_NAME = "fr_device"
+    DEVICE_COOKIE_DAYS = 730
+    SIGNUP_IP_LIMIT = 3  # accounts one network (hashed IP) may create per window
+    SIGNUP_IP_WINDOW_HOURS = 24
+    VERIFY_TOKEN_HOURS = 24
+    VERIFY_RESEND_SECONDS = 60  # minimum wait between verification emails
+
+    # SEC-07: review-bombing and fake-rating detection.
+    DETECTION_INTERVAL_MINUTES = 15
+    SUSPICION_WINDOW_HOURS = 24  # the recent ratings that are scored
+    SUSPICION_THRESHOLD = 60  # score from 0 to 100 at which ratings are quarantined
+
     MIGRATIONS_DIR = str(BASE_DIR / "migrations")
 
 

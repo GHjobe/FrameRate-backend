@@ -1,8 +1,8 @@
 import re
 from typing import Any, cast
 
-from errors import ValidationError
-from security import check_password_policy
+from .errors import ValidationError
+from .security import check_password_policy
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 RATING_STEP = 1  # change to 0.5 if the team picks half stars

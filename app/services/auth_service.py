@@ -24,11 +24,18 @@ def find_taken_fields(username, email):
     return taken
 
 
-def create_user(username, email, password):
-    """Hash the password and save a new user. Raises DuplicateUserError if the name is taken."""
+def create_user(username, email, password, on_created=None):
+    """Hash the password and save a new user. Raises DuplicateUserError if the name is taken.
+
+    on_created(user) runs before the commit, so anything it adds (SEC-06 links the device and the
+    network here) is saved in the same transaction as the user.
+    """
     user = User(username=username, email=email, password_hash=hash_password(password))
     db.session.add(user)
     try:
+        if on_created is not None:
+            db.session.flush()
+            on_created(user)
         db.session.commit()
     except IntegrityError:  # two people registering the same name at the same moment
         db.session.rollback()

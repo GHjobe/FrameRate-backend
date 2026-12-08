@@ -16,6 +16,7 @@ class User(db.Model):
     role = db.Column(db.String(16), nullable=False, default="user", server_default="user")
     email_verified = db.Column(db.Boolean, nullable=False, default=False, server_default=false())
     onboarding_completed = db.Column(db.Boolean, nullable=False, default=False, server_default=false())
+    is_suspended = db.Column(db.Boolean, nullable=False, default=False, server_default=false())  # set by moderators
     is_sample = db.Column(db.Boolean, nullable=False, default=False, server_default=false())
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 

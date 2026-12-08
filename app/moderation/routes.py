@@ -71,7 +71,7 @@ def _report_dict(report: Any) -> dict[str, Any]:
     review: Any = _get(Review, report.review_id)
     author: Any = None
     if review is not None:
-        author = _get(User, review.user_id)
+        author = _get(User, review.rating.user_id)
 
     count: Any = _one(
         select(func.count()).select_from(Report).where(Report.review_id == report.review_id)
@@ -135,7 +135,7 @@ def report_review(review_id: int) -> tuple[Response, int]:
         raise _not_found("Review not found.")
 
     reporter_id = int(g.current_user.id)
-    if int(review.user_id) == reporter_id:
+    if int(review.rating.user_id) == reporter_id:
         raise ValidationError({"review": "You can't report your own review."})
 
     existing: Any = _one(
@@ -204,7 +204,7 @@ def act_on_report(report_id: int) -> Response:
     if action == "hide":
         review.is_hidden = True
     elif action == "suspend":
-        author: Any = _get(User, review.user_id)
+        author: Any = _get(User, review.rating.user_id)
         if author is None:
             raise _not_found("Author not found.")
         if str(getattr(author, "role", "user")) in PROTECTED_ROLES:
