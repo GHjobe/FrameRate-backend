@@ -183,3 +183,25 @@ def test_change_password_rejects_bad_input(signed_in, body, field):
 def test_changing_the_password_needs_a_login(client):
     response = client.put("/api/users/me", json={"currentPassword": "x", "newPassword": "y"})
     assert response.status_code == 401
+
+# ---- username lookup (used by Watch Together) -------------------------------------
+
+def test_lookup_finds_a_user_ignoring_case(client, make_user):
+    me = make_user(username="me_user")
+    friend = make_user(username="Clert")
+    with client.session_transaction() as session:
+        session["user_id"] = me.id
+    response = client.get("/api/users/lookup?username=  clert ")
+    assert response.status_code == 200
+    assert response.get_json() == {"id": friend.id, "username": "Clert"}
+
+
+def test_lookup_errors(client, make_user):
+    assert client.get("/api/users/lookup?username=x").status_code == 401
+    me = make_user()
+    gone = make_user(username="banned", is_suspended=True)
+    with client.session_transaction() as session:
+        session["user_id"] = me.id
+    assert client.get("/api/users/lookup").status_code == 400
+    assert client.get("/api/users/lookup?username=nobody").status_code == 404
+    assert client.get(f"/api/users/lookup?username={gone.username}").status_code == 404  # suspended users cannot be added

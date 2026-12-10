@@ -250,6 +250,11 @@ Public. Same as above for another user, without `counts.watchlist` and without t
 Login required. Changes the password. Body `{currentPassword, newPassword}`.
 - 200 User. 400 `VALIDATION` with `fields` (`currentPassword` and/or `newPassword`). 401.
 
+### GET /api/users/lookup
+
+Login required. Query `username` (exact, ignoring case). Used to add a friend to a Watch Together party.
+- 200 `{id, username}`. 400 `VALIDATION`. 401. 404 `NOT_FOUND` (no such user, or the account is suspended).
+
 ### POST /api/favorites/<tmdb_id>
 
 Login required. 201 Movie (new favorite). 200 Movie (already one). 401. 404 `MOVIE_NOT_FOUND`. 503 `TMDB_*`.
@@ -312,7 +317,7 @@ Login required. Body `{reason, details?}`. `reason` is `spam`, `abuse`, `spoiler
 ### GET /api/mod/reports
 
 Query `status`: `open` (default), `dismissed`, `actioned` or `all`.
-- 200 `{reports: [{id, status, reason, details, createdAt, resolvedAt, reportCount, review: {id, body, isHidden}, author: {id, username, accountAgeDays, isSuspended}}]}`, newest first, at most 100.
+- 200 `{reports: [{id, status, reason, details, createdAt, resolvedAt, reportCount, review: {id, body, isHidden}, author: {id, username, accountAgeDays, isSuspended}, reporter: {id, username}}]}`, newest first, at most 100.
 
 ### POST /api/mod/reports/<report_id>/action
 
@@ -337,9 +342,10 @@ rankings or stats. Genuine ratings in the same window are left alone.
 ### GET /api/mod/suspicion
 
 Query `status`: `open` (default), `confirmed`, `dismissed` or `all`.
-- 200 `{cases: [{id, tmdbId, title, status, score, zScore, signals, ratingCount, ratings, window, createdAt, resolvedAt, resolvedBy, note}]}`, highest score first.
+- 200 `{cases: [{id, tmdbId, title, year, status, score, zScore, signals, ratingCount, ratings, daily, window, createdAt, resolvedAt, resolvedBy, note}]}`, highest score first.
 - `signals` is `{spike, extreme, new, linked}`; each is `{value, points}` and the points add up to `score`.
-- `ratings` lists up to 100 quarantined ratings: `{ratingId, userId, username, score, status, createdAt}`.
+- `ratings` lists up to 100 quarantined ratings: `{ratingId, userId, username, score, status, createdAt, accountAgeDays}` (the age of the account when it rated).
+- `daily` is the movie's rating count for each of the last 14 days up to the end of the case window, oldest first: `[{date, count}]`.
 
 ### POST /api/mod/suspicion/<tmdb_id>/decision
 

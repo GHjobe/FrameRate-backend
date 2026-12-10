@@ -3,8 +3,9 @@
 Same rules as the report endpoints in app/moderation/routes.py: moderator role, a required note,
 and every action written to audit_log.
 """
+from datetime import datetime, time, timedelta, timezone
+
 from flask import Blueprint, g, jsonify, request
-from sqlalchemy import func
 
 from app.extensions import db
 from app.models import AuditLog, Device, Movie, Rating, SuspicionCase, User
@@ -36,6 +37,28 @@ def _note(data):
 
 # ---- SEC-07: suspicion cases -----------------------------------------------------
 
+DAILY_DAYS = 14  # how many days the dashboard chart covers
+
+
+def _aware(value):
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _daily_counts(tmdb_id, end):
+    """Ratings the movie received on each of the last DAILY_DAYS days up to `end`, oldest first.
+    Counts every rating whatever its status, so the spike that triggered the case is visible."""
+    end = _aware(end)
+    first_day = (end - timedelta(days=DAILY_DAYS - 1)).date()
+    start = _aware(datetime.combine(first_day, time.min))
+    counts = {first_day + timedelta(days=i): 0 for i in range(DAILY_DAYS)}
+    rows = db.session.query(Rating.created_at).filter(Rating.tmdb_id == tmdb_id, Rating.created_at >= start).all()
+    for (created,) in rows:
+        day = _aware(created).date()
+        if day in counts:
+            counts[day] += 1
+    return [{"date": day.isoformat(), "count": count} for day, count in counts.items()]
+
+
 def _case_dict(case):
     movie = db.session.get(Movie, case.tmdb_id)
     ratings = []
@@ -44,20 +67,26 @@ def _case_dict(case):
         if rating is None:
             continue
         user = db.session.get(User, rating.user_id)
+        age = None
+        if user is not None:  # how old the account was when it gave the rating
+            age = max(0, (_aware(rating.created_at) - _aware(user.created_at)).days)
         ratings.append(
             {"ratingId": rating.id, "userId": rating.user_id, "username": user.username if user else None,
-             "score": rating.score, "status": rating.status, "createdAt": _iso(rating.created_at)}
+             "score": rating.score, "status": rating.status, "createdAt": _iso(rating.created_at),
+             "accountAgeDays": age}
         )
     return {
         "id": case.id,
         "tmdbId": case.tmdb_id,
         "title": movie.title if movie else None,
+        "year": movie.year if movie else None,
         "status": case.status,
         "score": case.score,
         "zScore": case.z_score,
         "signals": case.signals,
         "ratingCount": len(case.ratings),
         "ratings": ratings,
+        "daily": _daily_counts(case.tmdb_id, case.window_end),
         "window": {"start": _iso(case.window_start), "end": _iso(case.window_end)},
         "createdAt": _iso(case.created_at),
         "resolvedAt": _iso(case.resolved_at),

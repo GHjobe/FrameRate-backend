@@ -75,6 +75,8 @@ Dev 4 only needs to add two lines in `app/__init__.py`, at the comment marked `S
   It stays off by default so `flask db upgrade` and the tests never start it.
 - **Try the detector:** `python simulate_attack.py` builds a throwaway in-memory database, injects attacks and a legitimate
   release-night spike, and prints the detection rate and false positives. `--threshold 50` shows the trade-off.
+- **Making a moderator:** `python set_role.py <username> moderator` (then log in again). Sign up normally first.
+- **Test accounts while developing:** one browser gets one account (SEC-06) and one network gets 3 sign-ups a day. Use a private window for a second account, and put `SIGNUP_IP_LIMIT=50` in `.env`.
 - Tunable numbers are in `app/config.py` (`SIGNUP_IP_LIMIT`, `SUSPICION_THRESHOLD`, ...); signal weights are at the top of `app/services/suspicion.py`.
 
 ## Changing the database

@@ -214,8 +214,15 @@ def test_moderator_lists_and_confirms_a_case(app, client, world, make_user):
     assert len(listing) == 1
     case = listing[0]
     assert case["tmdbId"] == 1 and case["title"] == "Target" and case["status"] == "open"
+    assert "year" in case
     assert case["ratingCount"] == 25 and case["score"] >= 60
     assert set(case["signals"]) == {"spike", "extreme", "new", "linked"}
+    # the dashboard chart: 14 days, oldest first, with the attack day standing out
+    daily = case["daily"]
+    assert len(daily) == 14 and daily[-1]["date"] == NOW.date().isoformat()
+    assert daily[-1]["count"] >= 25 and max(d["count"] for d in daily[:-1]) <= 3
+    # each flagged rating says how old the account was when it rated
+    assert all(r["accountAgeDays"] == 0 for r in case["ratings"])
 
     assert client.post("/api/mod/suspicion/1/decision", json={"decision": "confirm"}).status_code == 400  # note needed
     assert client.post("/api/mod/suspicion/1/decision", json={"decision": "maybe", "note": "x"}).status_code == 400

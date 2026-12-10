@@ -47,6 +47,7 @@ def test_moderator_hides_a_review_and_it_leaves_the_reviews_list(client, make_us
     login_as(client, moderator)
     listing = client.get("/api/mod/reports").get_json()["reports"]
     assert listing[0]["reportCount"] == 1 and listing[0]["author"]["accountAgeDays"] == 0
+    assert listing[0]["reporter"]["username"] and listing[0]["reporter"]["id"]
     report_id = listing[0]["id"]
 
     assert client.post(f"/api/mod/reports/{report_id}/action", json={"action": "hide"}).status_code == 400  # note needed
