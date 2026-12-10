@@ -278,6 +278,26 @@ Login required. Body `{user_ids, tmdb_id}`. `user_ids` must have 2 to 8 user IDs
 - 200 `{tmdb_id, added_user_ids}`.
 - 400 `VALIDATION_ERROR`. 401 `UNAUTHORIZED`. 404 `NOT_FOUND`.
 
+## Preferences and onboarding (SEC-04)
+
+### GET /api/onboarding/options
+
+Public. 200 `{genres, services, regions, languages}`, each a list of `{id, label}`. These are suggestions for the
+onboarding page; people can also add their own genres and services.
+
+### GET /api/preferences
+
+Login required. 200 `{genres, services, region, language, blurSpoilers, onboardingCompleted}`.
+A user who never saved gets empty lists, region `PH`, language `en`, `blurSpoilers: true` and `onboardingCompleted: false`. 401.
+
+### PUT /api/preferences
+
+Login required. Body `{genres, services, region, language, blurSpoilers}`; saving sets `onboardingCompleted` to true
+(so "Skip" is a save with empty lists).
+- `genres` and `services`: up to 20 names of 1 to 40 characters each (any text, duplicates ignoring case are dropped).
+- `region`: a 2-letter country code such as `PH`. `language`: a 2 or 3 letter code such as `en` or `fil`.
+- 200 the saved preferences. 400 `VALIDATION` with `fields`. 401.
+
 ## Reports and moderation
 
 Moderator endpoints need the `moderator` or `admin` role: 401 `UNAUTHORIZED` when not logged in,
@@ -345,9 +365,3 @@ Body `{deviceId, note}`.
 
 Body `{note}` (a JSON body on DELETE).
 - 200 the device, now with `hasException: false`. 404 `NOT_FOUND` when it has no exception.
-
-## Not built yet
-
-| Ticket | Planned endpoints |
-|---|---|
-| SEC-04 | `GET` and `PUT /api/preferences`, `GET /api/onboarding/options` |

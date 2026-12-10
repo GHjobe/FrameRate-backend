@@ -98,24 +98,45 @@ def validate_review(data: Any) -> dict[str, Any]:
     }
 
 
-def validate_preferences(data: Any, options: dict[str, set[str]]) -> dict[str, Any]:
-    """options = valid ids per list: genres_ids, services_ids, regions_ids, languages_ids."""
+MAX_PREF_ITEMS = 20  # genres, and streaming services
+MAX_PREF_NAME = 40
+REGION_RE = re.compile(r"^[A-Z]{2}$")  # a country code such as PH
+LANGUAGE_RE = re.compile(r"^[a-z]{2,3}$")  # a language code such as en or fil
+
+
+def _name_list(value: Any, field: str, errors: dict[str, str]) -> list[str]:
+    """A list of short names. People can add their own genres and services, so any text is fine."""
+    items = _str_list(value)
+    if items is None:
+        errors[field] = "Send a list of names."
+        return []
+    cleaned: list[str] = []
+    for item in items:
+        name = " ".join(item.split())
+        if not name or len(name) > MAX_PREF_NAME:
+            errors[field] = f"Each name must be 1 to {MAX_PREF_NAME} characters."
+            return []
+        if name.lower() not in {c.lower() for c in cleaned}:
+            cleaned.append(name)
+    if len(cleaned) > MAX_PREF_ITEMS:
+        errors[field] = f"Choose at most {MAX_PREF_ITEMS}."
+        return []
+    return cleaned
+
+
+def validate_preferences(data: Any) -> dict[str, Any]:
     body = _body(data)
     errors: dict[str, str] = {}
 
-    genres = _str_list(body.get("genres", []))
-    services = _str_list(body.get("services", []))
+    genres = _name_list(body.get("genres", []), "genres", errors)
+    services = _name_list(body.get("services", []), "services", errors)
     region = body.get("region")
     language = body.get("language")
     blur = body.get("blurSpoilers", False)
 
-    if genres is None or any(g not in options["genres_ids"] for g in genres):
-        errors["genres"] = "Contains an invalid genre."
-    if services is None or any(s not in options["services_ids"] for s in services):
-        errors["services"] = "Contains an invalid streaming service."
-    if region not in options["regions_ids"]:
+    if not isinstance(region, str) or not REGION_RE.match(region):
         errors["region"] = "Choose a valid region."
-    if language not in options["languages_ids"]:
+    if not isinstance(language, str) or not LANGUAGE_RE.match(language):
         errors["language"] = "Choose a valid language."
     if not isinstance(blur, bool):
         errors["blurSpoilers"] = "Must be true or false."
@@ -125,10 +146,11 @@ def validate_preferences(data: Any, options: dict[str, set[str]]) -> dict[str, A
     return {
         "genres": genres,
         "services": services,
-        "region": region,   
+        "region": region,
         "language": language,
         "blurSpoilers": blur,
     }
+
 
 REPORT_REASONS = {"spam", "abuse", "spoiler_not_tagged", "other"}
 MOD_ACTIONS = {"dismiss", "hide", "suspend"}
