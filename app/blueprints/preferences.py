@@ -1,4 +1,2 @@
-"""Preferences and onboarding options. Owner: Dev 4 (SEC-04)."""
-from flask import Blueprint
-
-bp = Blueprint("preferences", __name__, url_prefix="/api")
+"""Preferences and onboarding options (SEC-04). The routes live in app/preferences/routes.py."""
+from app.preferences.routes import bp  # noqa: F401
