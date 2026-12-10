@@ -86,6 +86,11 @@ def _report_dict(report: Any) -> dict[str, Any]:
             "isHidden": bool(review.is_hidden),
         }
 
+    reporter: Any = _get(User, report.reporter_id)
+    reporter_info: dict[str, Any] | None = None
+    if reporter is not None:
+        reporter_info = {"id": reporter.id, "username": getattr(reporter, "username", None)}
+
     author_info: dict[str, Any] | None = None
     if author is not None:
         author_info = {
@@ -105,6 +110,7 @@ def _report_dict(report: Any) -> dict[str, Any]:
         "reportCount": int(count or 0),
         "review": review_info,
         "author": author_info,
+        "reporter": reporter_info,
     }
     return result
 

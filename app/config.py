@@ -50,7 +50,7 @@ class Config:
     # SEC-06: one account per device, sign-up limits, email verification.
     DEVICE_COOKIE_NAME = "fr_device"
     DEVICE_COOKIE_DAYS = 730
-    SIGNUP_IP_LIMIT = 3  # accounts one network (hashed IP) may create per window
+    SIGNUP_IP_LIMIT = _int("SIGNUP_IP_LIMIT") or 3  # accounts one network (hashed IP) may create per window; raise it in .env while developing
     SIGNUP_IP_WINDOW_HOURS = 24
     VERIFY_TOKEN_HOURS = 24
     VERIFY_RESEND_SECONDS = 60  # minimum wait between verification emails
@@ -77,6 +77,7 @@ class TestingConfig(Config):
     LIST_CACHE_MINUTES = 10
     SESSION_LIFETIME_DAYS = 7
     SESSION_COOKIE_SECURE = False
+    SIGNUP_IP_LIMIT = 3  # fixed, so a developer's .env cannot change what the tests expect
 
 
 # config setting name -> the line it comes from in .env
