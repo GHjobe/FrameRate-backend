@@ -1,0 +1,143 @@
+# Putting FrameRate online (Render, free plan)
+
+This is the setup tested for the demo: a Postgres database, the backend as a Web Service, and the
+frontend as a Static Site. The Static Site passes every `/api` request on to the backend, so the
+browser only ever talks to one address. That keeps login cookies working and needs no CORS tricks.
+
+```
+browser  ->  https://framerate.onrender.com          (Static Site: the Vue app)
+                 |  /api/*  is forwarded to
+                 v
+             https://framerate-api.onrender.com      (Web Service: Flask + gunicorn)
+                 |
+                 v
+             Postgres (Render database)
+```
+
+Free plan facts (from Render's docs): a free web service **sleeps after 15 minutes without traffic** and takes
+about a minute to wake; its **files are wiped on every restart**, so SQLite cannot be used (that is why the app
+uses Postgres here); a free Postgres database **expires 30 days after it is created**.
+Do these steps 2 or 3 days before the demo, not on the day.
+
+## 1. Database
+
+Render dashboard -> **New** -> **Postgres**. Name `framerate-db`, pick the region closest to your audience
+(for the Philippines: **Singapore**), plan **Free**. When it is ready, copy two addresses from its page:
+
+- **Internal Database URL** (used by the backend)
+- **External Database URL** (used from your own computer, for the demo data)
+
+## 2. Backend (Web Service)
+
+**New** -> **Web Service** -> connect the `FrameRate-backend` GitHub repo.
+
+| Setting | Value |
+|---|---|
+| Region | the same as the database |
+| Runtime | Python 3 |
+| Build Command | `pip install -r requirements.txt` |
+| Start Command | `flask db upgrade && gunicorn run:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60` |
+| Instance Type | Free |
+
+Environment variables (Environment tab):
+
+| Name | Value |
+|---|---|
+| `PYTHON_VERSION` | `3.14` |
+| `FLASK_APP` | `app` |
+| `SECRET_KEY` | a long random text: run `python -c "import secrets; print(secrets.token_hex(32))"` |
+| `DATABASE_URL` | the **Internal** Database URL |
+| `CORS_ORIGINS` | the Static Site address from step 3, e.g. `https://framerate.onrender.com` (set it after step 3) |
+| `TMDB_READ_TOKEN` | your TMDB read access token |
+| `TMDB_BASE_URL` | `https://api.themoviedb.org/3` |
+| `TMDB_IMAGE_BASE` | `https://image.tmdb.org/t/p` |
+| `TMDB_TIMEOUT` | `8` |
+| `MOVIE_CACHE_DAYS` | `7` |
+| `WATCH_CACHE_HOURS` | `24` |
+| `LIST_CACHE_MINUTES` | `10` |
+| `SESSION_LIFETIME_DAYS` | `7` |
+| `SESSION_COOKIE_SECURE` | `true` (the site is https) |
+| `PROXY_HOPS` | `1` |
+| `SIGNUP_IP_LIMIT` | `500` (behind the proxy many visitors can look like one network; this stops the demo from locking people out) |
+| `SCHEDULER_ENABLED` | `false` (a sleeping free service cannot run the schedule; see "Fake-rating job" below) |
+
+Deploy. When it is live, open `https://<your-backend>.onrender.com/api/health`: it should answer `ok`.
+The first deploy runs `flask db upgrade`, which creates every table.
+
+## 3. Frontend (Static Site)
+
+**New** -> **Static Site** -> connect the `FrameRate-frontend` repo.
+
+| Setting | Value |
+|---|---|
+| Build Command | `npm install && npm run build` |
+| Publish Directory | `dist` |
+
+Then open the site's **Redirects/Rewrites** tab and add these two rules, **in this order**:
+
+| # | Source | Destination | Action |
+|---|---|---|---|
+| 1 | `/api/*` | `https://<your-backend>.onrender.com/api/*` | **Rewrite** |
+| 2 | `/*` | `/index.html` | **Rewrite** |
+
+Rule 1 forwards API calls to the backend. Rule 2 lets pages like `/movie/123` load when someone refreshes
+or opens a link (the app handles those routes itself).
+
+Go back to the backend's environment and set `CORS_ORIGINS` to the Static Site address, then let it redeploy.
+
+## 4. Demo data
+
+From your own computer, in the backend folder, with the venv active. Use the **External** database URL
+(in Command Prompt, no quotes):
+
+```
+set DATABASE_URL=postgresql://user:password@host:5432/dbname
+python seed_demo.py
+```
+
+This creates 25 movies, 40 sample users, four demo accounts, a caught fake-rating attack, a report and a
+blocked device. Your local `.env` must have `TMDB_READ_TOKEN` so the movie posters get filled in.
+All demo accounts use the password `DemoPass123!`:
+
+| Account | Use it to show |
+|---|---|
+| `demo_user` | a normal member: ratings, reviews, For You, profile |
+| `demo_friend` | add as a friend in Watch Together (similar taste, so a compatibility score) |
+| `demo_mod` | the Moderation page: report, flagged movie, shared device |
+| `demo_new` | a new unverified account: onboarding and the "verify your email" banner |
+
+Run `python seed_demo.py` again right before the demo to put the Moderation tabs back to how they started.
+
+## 5. Demo day checklist
+
+- **Wake the site up 10 minutes early** by opening it. The first request after a sleep takes about a minute.
+  To keep it awake until the demo, a free monitor (for example UptimeRobot) can request
+  `https://<your-backend>.onrender.com/api/health` every 5 minutes.
+- Log in as each demo account once beforehand, and refresh the page: you should stay logged in.
+- **Email verification:** there is no email service, so the verification link is written to the backend's log.
+  Render dashboard -> your backend -> **Logs**, search for `email verification`, and open the link it shows
+  (it already points at the right address if `CORS_ORIGINS` is correct).
+- Real TMDB data (posters, "where to watch") loads only if `TMDB_READ_TOKEN` is set on the backend.
+
+## Fake-rating job
+
+The detector normally runs every 15 minutes inside the app (`SCHEDULER_ENABLED=true`). A free service is asleep
+most of the time, so do not rely on that. For the demo the flagged movie is planted by `seed_demo.py`. To run the
+detector on demand against the hosted data, from your computer with `DATABASE_URL` set as in step 4:
+
+```
+python run_detection.py
+```
+
+## If something goes wrong
+
+| Symptom | Likely cause |
+|---|---|
+| Site loads but every list is empty or errors | The `/api/*` rewrite is missing, in the wrong order, or points at the wrong backend address |
+| You log in, but a refresh logs you out | `SESSION_COOKIE_SECURE` is `false` while using https, or the rewrite is not forwarding cookies (check rule 1 is a **Rewrite**, not a Redirect) |
+| Backend fails at startup with "Missing or invalid settings" | An environment variable from the table is missing |
+| Backend log says `could not translate host name` | `DATABASE_URL` is wrong, or you used the External URL in the service (use Internal) |
+| Everyone gets "too many sign-ups from your network" | `SIGNUP_IP_LIMIT` is not set high enough, or `PROXY_HOPS` is wrong |
+| Movies show but no pictures or "where to watch" | `TMDB_READ_TOKEN` missing or wrong |
+| Opening `/movie/123` directly gives "Not Found" | Rewrite rule 2 (`/*` to `/index.html`) is missing |
+| First page load takes about a minute | The free service was asleep. Wait, or use the monitor above |

@@ -18,10 +18,21 @@ def _int(name):
     return int(value) if value.isdigit() else None
 
 
+def _database_url():
+    """DATABASE_URL, tidied for SQLAlchemy. Hosts hand out postgres://... or postgresql://...;
+    SQLAlchemy 2 wants the driver named, so both become postgresql+psycopg2://..."""
+    url = os.getenv("DATABASE_URL")
+    if url and url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if url and url.startswith("postgresql://"):
+        url = "postgresql+psycopg2://" + url[len("postgresql://"):]
+    return url
+
+
 class Config:
     # Every value below comes from .env. There are no fallbacks here: see check_settings().
     SECRET_KEY = os.getenv("SECRET_KEY")
-    SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL")
+    SQLALCHEMY_DATABASE_URI = _database_url()
     CORS_ORIGINS = _origins()
 
     # TMDB (API-03). The token is optional at startup; without it the movie routes
@@ -37,6 +48,10 @@ class Config:
     # Login sessions (API-04)
     SESSION_LIFETIME_DAYS = _int("SESSION_LIFETIME_DAYS")  # how long a login lasts
     SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "").lower() == "true"  # true only on https
+
+    # How many proxies sit between the visitor and this app (0 when running locally). With a hosting
+    # platform in front, set it to 1 so request.remote_addr is the visitor and not the proxy.
+    PROXY_HOPS = _int("PROXY_HOPS") or 0
 
     # Background jobs (SEC-07). Off unless .env says SCHEDULER_ENABLED=true, so `flask db upgrade`
     # and the tests never start a scheduler by accident.
@@ -78,6 +93,7 @@ class TestingConfig(Config):
     SESSION_LIFETIME_DAYS = 7
     SESSION_COOKIE_SECURE = False
     SIGNUP_IP_LIMIT = 3  # fixed, so a developer's .env cannot change what the tests expect
+    PROXY_HOPS = 0
 
 
 # config setting name -> the line it comes from in .env
