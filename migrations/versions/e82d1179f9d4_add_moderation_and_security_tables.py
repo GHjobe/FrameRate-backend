@@ -31,7 +31,7 @@ def upgrade():
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('device_id', sa.Integer(), nullable=False),
     sa.Column('user_id', sa.Integer(), nullable=False),
-    sa.Column('shared', sa.Boolean(), server_default=sa.text('0'), nullable=False),
+    sa.Column('shared', sa.Boolean(), server_default=sa.false(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(['device_id'], ['devices.id'], name=op.f('fk_account_devices_device_id_devices'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('fk_account_devices_user_id_users'), ondelete='CASCADE'),
@@ -146,7 +146,7 @@ def upgrade():
         batch_op.create_index(batch_op.f('ix_audit_log_moderator_id'), ['moderator_id'], unique=False)
 
     with op.batch_alter_table('users', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('is_suspended', sa.Boolean(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('is_suspended', sa.Boolean(), server_default=sa.false(), nullable=False))
 
     # SQLite's batch mode rebuilds the table and drops expression indexes, so put them back
     # (same as the is_sample migration).
