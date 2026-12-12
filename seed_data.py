@@ -82,7 +82,8 @@ def seed_movies():
 
 def seed_users(count=40):
     # clear old sample accounts so the script can be re-run safely
-    old_samples = User.query.filter_by(is_sample=True).all()
+    # (only this script's own accounts: seed_community.py and seed_demo.py have theirs)
+    old_samples = User.query.filter_by(is_sample=True).filter(User.email.like("%@framerate.local")).all()
     for u in old_samples:
         db.session.delete(u)
     db.session.flush()
