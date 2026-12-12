@@ -108,6 +108,23 @@ All demo accounts use the password `DemoPass123!`:
 
 Run `python seed_demo.py` again right before the demo to put the Moderation tabs back to how they started.
 
+### A bigger community, for testing the algorithms
+
+`seed_demo.py` gives you a handful of people. To test the Bayesian score, recommendations, compatibility and the
+helpfulness ranking you want hundreds, so run this next (same `DATABASE_URL`, and the TMDB token in `.env`
+so it can fetch about 150 real movies):
+
+```
+python seed_community.py
+```
+
+It creates 400 sample users with different tastes who rate, review and vote on each other's reviews, and prints a
+report (rating spread, the Bayesian score of obscure vs. popular movies, the helpfulness ranking, example
+recommendations, and whether the fake-rating detector was fooled). Options: `--users 800 --movies 250 --seed 2`.
+Run it again any time: it replaces the previous sample community and never touches real accounts or the demo accounts.
+Do not run `seed_data.py` after it expecting a reset: that script only manages its own 40 users.
+`python evaluate_recs.py` then measures the recommender on this data.
+
 ## 5. Demo day checklist
 
 - **Wake the site up 10 minutes early** by opening it. The first request after a sleep takes about a minute.

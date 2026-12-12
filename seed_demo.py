@@ -19,6 +19,7 @@ What you get
   * A device that blocked a second sign-up, for Moderation > Shared Devices.
 
 Run it again before the demo to put the Moderation tabs back to their starting state.
+For hundreds of users who rate, review and vote on reviews, run seed_community.py afterwards.
 """
 import hashlib
 import random
