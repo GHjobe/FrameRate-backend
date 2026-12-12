@@ -117,7 +117,7 @@ def register():
             return api_error("CONFLICT", "That username or email is already in use.", 409)
         return api_error("DEVICE_BLOCKED", "This device already has an account. Log in instead.", 409)
 
-    send_verification(user)  # SEC-06: prints the link to the console for now
+    send_verification(user)  # SEC-06: emails the link (or prints it when email is not set up)
     _sign_in(user)
     response = jsonify(user.to_public())
     response.status_code = 201

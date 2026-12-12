@@ -1,7 +1,8 @@
 """Email verification tokens (SEC-06).
 
 A token is a random string that goes into a link. Only its hash is stored. It works once and
-expires after VERIFY_TOKEN_HOURS. For now the link is printed to the console instead of emailed.
+expires after VERIFY_TOKEN_HOURS. The link is emailed through Brevo (app/services/mailer.py). Without
+Brevo settings, or if sending fails, it is printed to the console/log instead so you can still copy it.
 """
 import hashlib
 import math
@@ -13,6 +14,7 @@ from flask import current_app
 from app.extensions import db
 from app.models import EmailVerification, User
 from app.models.base import utcnow
+from app.services.mailer import mail_configured, send_email, verification_email_bodies
 
 
 class VerificationError(Exception):
@@ -49,12 +51,25 @@ def issue_token(user):
     return raw
 
 
+def verification_link(raw):
+    cfg = current_app.config
+    origins = cfg["CORS_ORIGINS"]
+    base = cfg.get("FRONTEND_URL") or (origins[0] if origins else "http://localhost:5173")
+    return f"{base}/verify?token={raw}"
+
+
 def send_verification(user):
-    """Issue a token and 'send' it. Printing the link is the placeholder for a real email."""
+    """Issue a token and email the link. Never raises: a failed email must not break sign-up
+    (the user can press "Resend" on the banner). Returns the raw token."""
     raw = issue_token(user)
-    origins = current_app.config["CORS_ORIGINS"]
-    base = origins[0] if origins else "http://localhost:5173"
-    link = f"{base}/verify?token={raw}"
+    link = verification_link(raw)
+    if mail_configured():
+        text, page = verification_email_bodies(user.username, link)
+        if send_email(user.email, "Verify your FrameRate email", text, page):
+            current_app.logger.info("Verification email sent to %s", user.email)
+            return raw
+        current_app.logger.warning("Verification email NOT sent to %s; the link is printed below.", user.email)
+    # Not configured (local development) or sending failed: fall back to the console.
     message = f"[email verification] To: {user.email}  Link: {link}"
     print(message, flush=True)
     current_app.logger.info(message)

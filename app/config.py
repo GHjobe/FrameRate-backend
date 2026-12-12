@@ -57,6 +57,14 @@ class Config:
     # and the tests never start a scheduler by accident.
     SCHEDULER_ENABLED = os.getenv("SCHEDULER_ENABLED", "").lower() == "true"
 
+    # Email (verification links). Optional: without BREVO_API_KEY nothing is emailed and the link is
+    # printed to the console/log instead, which is what you want while developing. See docs/deployment.md.
+    BREVO_API_KEY = os.getenv("BREVO_API_KEY") or None
+    MAIL_SENDER_EMAIL = os.getenv("MAIL_SENDER_EMAIL") or None  # must be the sender you verified in Brevo
+    MAIL_SENDER_NAME = os.getenv("MAIL_SENDER_NAME") or "FrameRate"
+    FRONTEND_URL = (os.getenv("FRONTEND_URL") or "").rstrip("/") or None  # base of the link; default = first CORS origin
+    MAIL_TIMEOUT = 8  # seconds to wait for the email service
+
     # Not environment settings: fixed security switches, a framework switch and a computed path.
     SESSION_COOKIE_HTTPONLY = True  # JavaScript cannot read the login cookie
     SESSION_COOKIE_SAMESITE = "Lax"
@@ -93,6 +101,9 @@ class TestingConfig(Config):
     SESSION_LIFETIME_DAYS = 7
     SESSION_COOKIE_SECURE = False
     SIGNUP_IP_LIMIT = 3  # fixed, so a developer's .env cannot change what the tests expect
+    BREVO_API_KEY = None  # the tests must never send a real email, whatever .env says
+    MAIL_SENDER_EMAIL = None
+    FRONTEND_URL = None
     PROXY_HOPS = 0
 
 
