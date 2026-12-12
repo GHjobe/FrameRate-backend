@@ -60,9 +60,35 @@ Environment variables (Environment tab):
 | `PROXY_HOPS` | `1` |
 | `SIGNUP_IP_LIMIT` | `500` (behind the proxy many visitors can look like one network; this stops the demo from locking people out) |
 | `SCHEDULER_ENABLED` | `false` (a sleeping free service cannot run the schedule; see "Fake-rating job" below) |
+| `BREVO_API_KEY` | the API key from section 2b (so verification links are really emailed) |
+| `MAIL_SENDER_EMAIL` | the sender address you verified in Brevo, section 2b |
+| `MAIL_SENDER_NAME` | `FrameRate` |
 
 Deploy. When it is live, open `https://<your-backend>.onrender.com/api/health`: it should answer `ok`.
 The first deploy runs `flask db upgrade`, which creates every table.
+
+## 2b. Real verification emails (Brevo)
+
+Without this, the verification link is only printed in the Render logs. With it, new users get the link in
+their inbox. It uses Brevo's HTTPS API (Render's free plan blocks SMTP, so the usual mail-server route would
+not work). Free plan: 300 emails a day, no domain needed.
+
+1. Sign up at https://www.brevo.com (do this a day or two early: new accounts are sometimes reviewed first).
+2. **Senders, Domains & Dedicated IPs -> Senders -> Add a sender.** Use an address you can open, e.g. your own
+   Gmail. Brevo emails that address a confirmation link; click it. This is the only "verification" it needs.
+3. **SMTP & API -> API keys -> Generate a new API key.** Copy it once (it is not shown again).
+4. In Render, backend service -> Environment, add `BREVO_API_KEY`, `MAIL_SENDER_EMAIL` (the address from step 2,
+   exactly) and `MAIL_SENDER_NAME`. Save: the service redeploys.
+5. Register a new account with an email you own and check the inbox (and the spam folder).
+
+Good to know:
+- Mail sent from a free address like Gmail through Brevo often lands in **spam** the first time. Tell your demo
+  audience to check there, or open the link from the account you pre-verified (`demo_user`).
+- The free plan adds a small Brevo footer to the email. That is normal.
+- If sending fails (wrong key, sender not verified, Brevo down), registering still works and the link is printed
+  in the Render logs instead, together with Brevo's reason. The "Resend" button on the banner tries again.
+- Never commit the API key. It lives only in Render's Environment tab (and your local `.env` if you test locally).
+- Optional `FRONTEND_URL` sets the site address used in the link; by default it is the first `CORS_ORIGINS` entry.
 
 ## 3. Frontend (Static Site)
 
@@ -124,6 +150,18 @@ recommendations, and whether the fake-rating detector was fooled). Options: `--u
 Run it again any time: it replaces the previous sample community and never touches real accounts or the demo accounts.
 Do not run `seed_data.py` after it expecting a reset: that script only manages its own 40 users.
 `python evaluate_recs.py` then measures the recommender on this data.
+
+### Removing the sample community
+
+```
+python remove_community.py --dry-run   # only shows the numbers
+python remove_community.py             # shows them and asks you to type yes
+```
+
+It removes the 400 sample users (accounts that are marked as samples AND end in `@sample.framerate.local`) with
+all their ratings, reviews, helpful votes, watchlists and favorites, then recalculates every affected movie's
+score. Real accounts, `demo_*`, `bot_*` and the older `seed_data.py` users are never touched. Use the same
+`DATABASE_URL` as when you seeded (for the hosted database: the Render **External** URL).
 
 ## 5. Demo day checklist
 
