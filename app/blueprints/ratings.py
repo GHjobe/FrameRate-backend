@@ -27,13 +27,28 @@ def _serialize_rating(rating):
 
 @bp.route("/movies/top-rated", methods=["GET"])
 def get_top_rated():
-    """FrameRate's own ranking: movies that have ratings, best Bayesian score first."""
+    """FrameRate's own ranking: movies that have ratings, best Bayesian score first.
+
+    Optional ?page= (from 1, default 1) and ?per_page= (1 to 60, default 20) for the "see all" page.
+    The answer is a plain list; a page shorter than per_page is the last one."""
+    try:
+        page = int(request.args.get("page", 1))
+        per_page = int(request.args.get("per_page", 20))
+    except ValueError:
+        page = per_page = 0
+    if page < 1 or page > 500 or per_page < 1 or per_page > 60:
+        return api_error(
+            "VALIDATION", "Invalid paging.", 400,
+            {"page": "Use a number from 1 to 500.", "per_page": "Use a number from 1 to 60."},
+        )
     movies = (
         db.session.query(Movie)
         .join(MovieStats, Movie.tmdb_id == MovieStats.movie_id)
         .filter(MovieStats.total_votes > 0)
-        .order_by(MovieStats.bayesian_rating.desc())
-        .limit(20)
+        # tmdb_id breaks ties, so the same movie never shows up on two pages
+        .order_by(MovieStats.bayesian_rating.desc(), Movie.tmdb_id)
+        .offset((page - 1) * per_page)
+        .limit(per_page)
         .all()
     )
     return jsonify([movie_to_public(m) for m in movies]), 200
