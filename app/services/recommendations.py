@@ -106,26 +106,51 @@ def _predict_user_based(user_id, user_ratings, min_shared=3, shrinkage=10):
     return predictions
 
 
+# Genre preferences (from Onboarding or the Profile page) nudge the ranking: each genre a movie shares
+# with the user's favourites adds GENRE_BOOST to its ranking score, up to GENRE_BOOST_MAX. The nudge is
+# small (a rating is 1 to 5), so it settles ties and close calls but cannot lift a movie people with
+# your taste disliked. The predicted_score shown to the user is never changed by it.
+GENRE_BOOST = 0.25
+GENRE_BOOST_MAX = 0.5
+
+
+def _favourite_genres(user_id):
+    prefs = UserPreferences.query.filter_by(user_id=user_id).first()
+    return {g.lower(): g for g in (prefs.genres if prefs and prefs.genres else [])}
+
+
+def _matched_genres(movie, favourites):
+    return [g for g in (movie.genres or []) if g.lower() in favourites]
+
+
 def get_recommendations(user_id, limit=10, method="item"):
     """Return a ranked list of recommended movies for user_id."""
     user_ratings = _load_user_ratings()
     my_ratings = user_ratings.get(user_id, {})
+    favourites = _favourite_genres(user_id)
 
     if method == "user":
         predictions = _predict_user_based(user_id, user_ratings)
     else:
         predictions = _predict_item_based(user_id, user_ratings)
 
-    # Sort collaborative predictions highest first
-    ranked = sorted(predictions.items(), key=lambda x: x[1], reverse=True)
+    # Rank by prediction plus the small genre nudge; the best-matching genres win ties.
+    candidates = []
+    if predictions:
+        movies = {m.tmdb_id: m for m in Movie.query.filter(Movie.tmdb_id.in_(list(predictions)))}
+        for tmdb_id, pred_score in predictions.items():
+            movie = movies.get(tmdb_id)
+            if not movie:
+                continue
+            matched = _matched_genres(movie, favourites)
+            boost = min(GENRE_BOOST_MAX, GENRE_BOOST * len(matched))
+            candidates.append((pred_score + boost, boost, tmdb_id, pred_score, movie, matched))
+    candidates.sort(key=lambda c: (-c[0], -c[1], c[2]))
 
     results = []
     picked_ids = set(my_ratings.keys())
 
-    for tmdb_id, pred_score in ranked[:limit]:
-        movie = db.session.get(Movie, tmdb_id)
-        if not movie:
-            continue
+    for _, _, tmdb_id, pred_score, movie, matched in candidates[:limit]:
         picked_ids.add(tmdb_id)
         results.append({
             "tmdb_id": movie.tmdb_id,
@@ -135,6 +160,7 @@ def get_recommendations(user_id, limit=10, method="item"):
             "poster_path": getattr(movie, "poster_path", None),
             "predicted_score": round(pred_score, 2),
             "reason": "collaborative",
+            "matched_genres": matched,  # which of the user's favourite genres this movie is in
         })
 
     # Cold-start fallback if we don't have enough collaborative recs yet
@@ -172,6 +198,7 @@ def get_recommendations(user_id, limit=10, method="item"):
                 "poster_path": getattr(movie, "poster_path", None),
                 "predicted_score": round(avg_score, 2) if avg_score > 0 else None,
                 "reason": reason,
+                "matched_genres": _matched_genres(movie, favourites),
             })
 
     return results
