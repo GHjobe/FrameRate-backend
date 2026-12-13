@@ -107,3 +107,22 @@ def test_validation_errors_use_the_code_validation(signed_in, fake_tmdb):
     ):
         assert response.status_code == 400
         assert response.get_json()["error"]["code"] == "VALIDATION"
+
+def test_top_rated_pages_through_the_ranking_without_repeats(client, make_movie):
+    for i in range(7):
+        make_movie(tmdb_id=9000 + i, title=f"Ranked {i}")
+        db.session.add(MovieStats(movie_id=9000 + i, total_votes=5, average_rating=4.0, bayesian_rating=3.0 + i / 10))
+    db.session.commit()
+
+    first = client.get("/api/movies/top-rated?per_page=3").get_json()
+    second = client.get("/api/movies/top-rated?per_page=3&page=2").get_json()
+    third = client.get("/api/movies/top-rated?per_page=3&page=3").get_json()
+    ids = [m["id"] for m in first + second + third]
+    assert ids == [9006, 9005, 9004, 9003, 9002, 9001, 9000]  # best first, each movie once
+    assert len(third) == 1  # a short page tells the frontend there is no more
+    assert client.get("/api/movies/top-rated?page=9").get_json() == []
+
+
+def test_top_rated_rejects_bad_paging(client):
+    for query in ("page=0", "page=abc", "per_page=0", "per_page=61", "per_page=x"):
+        assert client.get(f"/api/movies/top-rated?{query}").status_code == 400, query
