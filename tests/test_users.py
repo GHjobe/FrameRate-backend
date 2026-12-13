@@ -205,3 +205,60 @@ def test_lookup_errors(client, make_user):
     assert client.get("/api/users/lookup").status_code == 400
     assert client.get("/api/users/lookup?username=nobody").status_code == 404
     assert client.get(f"/api/users/lookup?username={gone.username}").status_code == 404  # suspended users cannot be added
+
+
+# ---- edit profile: username ---------------------------------------------------------
+
+def test_change_username(signed_in):
+    response = signed_in.put("/api/users/me", json={"username": "  new_name_1 "})
+    assert response.status_code == 200
+    assert response.get_json()["username"] == "new_name_1"
+    assert signed_in.get("/api/auth/me").get_json()["username"] == "new_name_1"  # same session, new name
+
+    signed_in.post("/api/auth/logout")
+    assert signed_in.post("/api/auth/login", json={"identifier": "new_name_1", "password": "Passw0rd123"}).status_code == 200
+
+
+def test_username_change_does_not_touch_the_password(signed_in):
+    signed_in.put("/api/users/me", json={"username": "another_one"})
+    signed_in.post("/api/auth/logout")
+    assert signed_in.post("/api/auth/login", json={"identifier": "another_one", "password": "Passw0rd123"}).status_code == 200
+
+
+@pytest.mark.parametrize("name", ["ab", "x" * 21, "has space", "bad-char!", "", "   "])
+def test_username_must_follow_the_signup_rules(signed_in, name):
+    response = signed_in.put("/api/users/me", json={"username": name})
+    assert response.status_code == 400
+    assert "username" in response.get_json()["error"]["fields"]
+    assert signed_in.get("/api/auth/me").get_json()["username"] == "demo"
+
+
+def test_username_must_be_free_ignoring_case(signed_in, make_user):
+    make_user(username="TakenName", email="taken@example.com")
+    response = signed_in.put("/api/users/me", json={"username": "takenname"})
+    assert response.status_code == 400
+    assert response.get_json()["error"]["fields"]["username"] == "That username is already taken."
+
+
+def test_changing_only_the_letter_case_of_your_own_name_is_allowed(signed_in):
+    assert signed_in.put("/api/users/me", json={"username": "DEMO"}).status_code == 200
+    assert signed_in.get("/api/auth/me").get_json()["username"] == "DEMO"
+
+
+def test_username_and_password_can_change_together(signed_in):
+    body = {"username": "both_changed", "currentPassword": "Passw0rd123", "newPassword": "N3wPassword9"}
+    assert signed_in.put("/api/users/me", json=body).status_code == 200
+    signed_in.post("/api/auth/logout")
+    assert signed_in.post("/api/auth/login", json={"identifier": "both_changed", "password": "N3wPassword9"}).status_code == 200
+
+
+def test_a_bad_password_blocks_the_username_change_too(signed_in):
+    body = {"username": "wont_stick", "currentPassword": "Wrong1234", "newPassword": "N3wPassword9"}
+    response = signed_in.put("/api/users/me", json=body)
+    assert response.status_code == 400
+    assert signed_in.get("/api/auth/me").get_json()["username"] == "demo"  # all or nothing
+
+
+def test_profile_follows_a_renamed_user(signed_in):
+    signed_in.put("/api/users/me", json={"username": "renamed_me"})
+    assert signed_in.get("/api/users/me/profile").get_json()["username"] == "renamed_me"
